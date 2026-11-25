@@ -12,12 +12,19 @@ import (
 	remotecomponent "github.com/bartdeboer/ctgbot/internal/component/remote"
 	"github.com/bartdeboer/ctgbot/internal/coremodel"
 	"github.com/bartdeboer/ctgbot/internal/messaging"
+	"github.com/bartdeboer/ctgbot/internal/modeluuid"
 )
 
 func (s *service) CommandSurfaces(ctx context.Context, chat coremodel.Chat, inbound component.ResolvedInboundQueuer, actions brokercomponent.Actions) ([]component.CommandSurface, error) {
+	messagingService := messaging.New(s.Repository())
+	if snapshots, ok := actions.(interface {
+		ThreadTurns(modeluuid.UUID) (int, int, bool)
+	}); ok {
+		messagingService.TurnSnapshot = snapshots.ThreadTurns
+	}
 	surfaces := []component.CommandSurface{
 		componentadmin.New(s.Repository(), s),
-		messagingcomponent.New(messaging.New(s.Repository()), inbound),
+		messagingcomponent.New(messagingService, inbound),
 		remotecomponent.New(s),
 	}
 	if actions != nil {

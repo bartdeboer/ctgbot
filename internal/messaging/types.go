@@ -12,6 +12,8 @@ func ResolveActor(actor coremodel.Actor) coremodel.Actor {
 }
 
 type ThreadSummary struct {
+	Tags            []string       `json:"tags"`
+	Turns           *TurnCounts    `json:"turns,omitempty"`
 	ID              modeluuid.UUID `json:"id"`
 	ShortID         string         `json:"short_id"`
 	ChatID          modeluuid.UUID `json:"chat_id"`
@@ -23,6 +25,8 @@ type ThreadSummary struct {
 }
 
 type ThreadStatus struct {
+	Tags        []string                `json:"tags"`
+	Turns       *TurnCounts             `json:"turns,omitempty"`
 	ID          modeluuid.UUID          `json:"id"`
 	ShortID     string                  `json:"short_id"`
 	Label       string                  `json:"label"`
@@ -41,6 +45,7 @@ type ThreadStatusComponent struct {
 }
 
 type ListThreadsRequest struct {
+	Tag   string `json:"tag"`
 	Limit int    `json:"limit"`
 	Query string `json:"query"`
 }
@@ -71,4 +76,10 @@ type ThreadComponentBindResult struct {
 	ThreadID         modeluuid.UUID `json:"thread_id"`
 	ComponentRef     string         `json:"component_ref"`
 	ProviderThreadID string         `json:"provider_thread_id"`
+}
+
+// TurnCounts is a transient in-process gate snapshot, not persisted task state.
+type TurnCounts struct {
+	Active int `json:"active"`
+	Queued int `json:"queued"`
 }

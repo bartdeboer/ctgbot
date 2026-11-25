@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"github.com/bartdeboer/ctgbot/internal/modeluuid"
 	"github.com/bartdeboer/ctgbot/internal/repository"
 )
 
@@ -13,7 +14,8 @@ import (
 // - remote HTTP clients
 // - future web clients
 type Service struct {
-	Storage repository.Storage
+	Storage      repository.Storage
+	TurnSnapshot func(modeluuid.UUID) (active, queued int, known bool)
 }
 
 func New(storage repository.Storage) *Service {

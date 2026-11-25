@@ -18,8 +18,10 @@ type ThreadTurnGate struct {
 }
 
 type threadTurnSemaphore struct {
-	sem  chan struct{}
-	refs int
+	sem     chan struct{}
+	refs    int
+	active  int
+	waiting int
 }
 
 func NewThreadTurnGate() *ThreadTurnGate {
@@ -58,9 +60,19 @@ func (g *ThreadTurnGate) Acquire(ctx context.Context, threadID modeluuid.UUID) (
 	}
 	select {
 	case gate.sem <- struct{}{}:
+		g.mu.Lock()
+		gate.waiting--
+		gate.active++
+		g.mu.Unlock()
+		var once sync.Once
 		return func() {
-			<-gate.sem
-			g.release(threadID, gate)
+			once.Do(func() {
+				g.mu.Lock()
+				defer g.mu.Unlock()
+				gate.active--
+				<-gate.sem
+				g.releaseLocked(threadID, gate)
+			})
 		}, nil
 	case <-ctx.Done():
 		g.release(threadID, gate)
@@ -117,12 +129,18 @@ func (g *ThreadTurnGate) retain(threadID modeluuid.UUID) (*threadTurnSemaphore, 
 		g.gates[threadID] = gate
 	}
 	gate.refs++
+	gate.waiting++
 	return gate, nil
 }
 
 func (g *ThreadTurnGate) release(threadID modeluuid.UUID, gate *threadTurnSemaphore) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	gate.waiting--
+	g.releaseLocked(threadID, gate)
+}
+
+func (g *ThreadTurnGate) releaseLocked(threadID modeluuid.UUID, gate *threadTurnSemaphore) {
 	if g.gates == nil || gate == nil {
 		return
 	}
@@ -130,4 +148,24 @@ func (g *ThreadTurnGate) release(threadID modeluuid.UUID, gate *threadTurnSemaph
 	if gate.refs <= 0 && len(gate.sem) == 0 {
 		delete(g.gates, threadID)
 	}
+}
+
+// ThreadTurns counts admitted callbacks and pending admissions, not raw refs.
+func (g *ThreadTurnGate) ThreadTurns(id modeluuid.UUID) (active, queued int, known bool) {
+	if g == nil {
+		return 0, 0, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	v := g.gates[id]
+	if v == nil {
+		return 0, 0, true
+	}
+	return v.active, v.waiting, true
+}
+func (b *Broker) ThreadTurns(id modeluuid.UUID) (int, int, bool) {
+	if b == nil {
+		return 0, 0, false
+	}
+	return b.Turns.ThreadTurns(id)
 }

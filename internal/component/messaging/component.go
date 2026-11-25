@@ -35,6 +35,7 @@ var _ component.CommandSurface = (*Component)(nil)
 var _ component.CommandDescriptionSurface = (*Component)(nil)
 
 type listCommand struct {
+	Tag   string
 	Limit int
 	Query string
 }
@@ -94,6 +95,7 @@ type messageSendCommand struct {
 
 func RegisterGobTypes(register func(any)) {
 	register(listCommand{})
+	register(tagsCommand{})
 	register(currentStatusCommand{})
 	register(threadInfoCommand{})
 	register(statusCommand{})
@@ -116,6 +118,27 @@ func (c *Component) Type() string { return Type }
 
 func (c *Component) CommandDefinitions() []commandengine.Definition {
 	return []commandengine.Definition{
+		{
+			Pattern: "thread <thread> tags add",
+			Help:    "Add normalized thread tags",
+			Build:   buildTagsCommand(false),
+			Sources: []commandengine.Source{commandengine.SourceMessage, commandengine.SourceHostbridge},
+			Policy:  simplerbac.Any(simplerbac.RoleRoot, simplerbac.RoleAgent),
+			Aliases: []commandengine.Route{
+				{Pattern: "thread tags add", Absolute: true},
+			},
+		},
+		{
+			Pattern: "thread <thread> tags remove",
+			Help:    "Remove normalized thread tags",
+			Build:   buildTagsCommand(true),
+			Sources: []commandengine.Source{commandengine.SourceMessage, commandengine.SourceHostbridge},
+			Policy:  simplerbac.Any(simplerbac.RoleRoot, simplerbac.RoleAgent),
+			Aliases: []commandengine.Route{
+				{Pattern: "thread tags remove", Absolute: true},
+			},
+		},
+
 		{
 			Pattern: "thread info",
 			Help:    "Show persisted final-response usage for enabled agents",
@@ -284,6 +307,9 @@ func (c *Component) RegisterCommandHandlers(registry *commandengine.Registry) er
 	if err := commandengine.Register[statusCommand](registry, c.handleStatus); err != nil {
 		return err
 	}
+	if err := commandengine.Register[tagsCommand](registry, c.handleTags); err != nil {
+		return err
+	}
 	if err := commandengine.Register[labelSetCommand](registry, c.handleLabelSet); err != nil {
 		return err
 	}
@@ -311,11 +337,27 @@ func (c *Component) RegisterCommandHandlers(registry *commandengine.Registry) er
 	return commandengine.Register[messageSendCommand](registry, c.handleMessageSend)
 }
 
+func (c *Component) handleTags(ctx context.Context, req commandengine.Request, cmd tagsCommand) (commandengine.Result, error) {
+	if c == nil || c.Service == nil {
+		return commandengine.Result{}, fmt.Errorf("missing messaging service")
+	}
+	id, err := c.resolveThreadID(ctx, req, cmd.ThreadRef)
+	if err != nil {
+		return commandengine.Result{}, err
+	}
+	tags, err := c.Service.ChangeThreadTags(ctx, req.Context.Actor, id, cmd.Tags, cmd.Remove)
+	if err != nil {
+		return commandengine.Result{}, err
+	}
+	return commandengine.Result{Text: "tags: " + strings.Join(tags, ", ")}, nil
+}
+
 func (c *Component) handleList(ctx context.Context, req commandengine.Request, cmd listCommand) (commandengine.Result, error) {
 	if c == nil || c.Service == nil {
 		return commandengine.Result{}, fmt.Errorf("missing messaging service")
 	}
 	threads, err := c.Service.ListThreads(ctx, req.Context.Actor, messagingdomain.ListThreadsRequest{
+		Tag:   cmd.Tag,
 		Limit: cmd.Limit,
 		Query: cmd.Query,
 	})
@@ -615,10 +657,12 @@ func buildListCommand(req *clir.Request) (any, error) {
 	fs.SetOutput(io.Discard)
 	limit := fs.Int("limit", 20, "Maximum number of threads")
 	query := fs.String("query", "", "Optional case-insensitive search filter")
+	tag := fs.String("tag", "", "Exact normalized tag")
 	if err := fs.Parse(req.Extra); err != nil {
 		return nil, err
 	}
 	return listCommand{
+		Tag:   *tag,
 		Limit: *limit,
 		Query: strings.TrimSpace(*query),
 	}, nil
@@ -803,6 +847,10 @@ func formatThreadList(threads []messagingdomain.ThreadSummary, currentThreadID m
 			"- thread: "+formatThreadListIDLabel(threadRef, thread.ThreadLabel)+marker,
 			"  chat: "+formatThreadListIDLabel(threadListChatRef(thread), thread.ChatLabel),
 		)
+		lines = append(lines, "  tags: "+strings.Join(thread.Tags, ", "))
+		if thread.Turns != nil {
+			lines = append(lines, fmt.Sprintf("  turns: %d (active: %d, queued: %d)", thread.Turns.Active+thread.Turns.Queued, thread.Turns.Active, thread.Turns.Queued))
+		}
 		if last != "" {
 			lines = append(lines, "  last: "+truncateThreadListText(last, 96))
 		}
@@ -859,6 +907,10 @@ func formatThreadStatus(status messagingdomain.ThreadStatus) string {
 		"thread_id: " + status.ID.String(),
 		"thread_short_id: " + strings.TrimSpace(status.ShortID),
 		"thread_label: " + strings.TrimSpace(status.Label),
+	}
+	lines = append(lines, "tags: "+strings.Join(status.Tags, ", "))
+	if status.Turns != nil {
+		lines = append(lines, fmt.Sprintf("turns: %d (active: %d, queued: %d)", status.Turns.Active+status.Turns.Queued, status.Turns.Active, status.Turns.Queued))
 	}
 	if len(status.Components) == 0 {
 		return strings.Join(lines, "\n")

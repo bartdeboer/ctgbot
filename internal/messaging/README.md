@@ -126,3 +126,24 @@ This groundwork does **not** try to solve:
 - UI design
 
 Those can follow once the core service shape feels right.
+
+### Tags and current turns
+
+`thread [<id>] tags add film review` and `thread [<id>] tags remove review`
+edit canonical thread tags transactionally (set union/difference). Root and Agent
+use existing current/explicit thread resolution; tags never grant permissions or
+broadcast notifications. Tags trim/lowercase, sort/deduplicate, and allow ASCII
+letters/digits with internal hyphens: 1–32 characters, at most16 per thread and
+per mutation. No whole-list setter. Lists/status show tags;
+`thread list --tag film` filters exact normalized membership before the existing
+limit. `--query` retains its old fields, including last-message text, NOT tags.
+Enabled chats, nonempty threads, newest-first/ID tie-break and default20/max100
+remain unchanged.
+
+When the broker gate snapshot is wired, `turns: N (active: A, queued: Q)` counts
+current admitted agent turns plus pending admissions, not scheduled wakes,
+containers, provider jobs or historical work. Listing commands themselves run
+outside the turn gate. Snapshots can transiently show0active with pending
+admissions during handoff; queued does not promise FIFO. No source means omitted,
+not zero. Counts are process-local and disappear on restart; tags persist through
+normal storage migration. No new turn-state table or queue policy.

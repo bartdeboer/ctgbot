@@ -29,6 +29,14 @@ func (s *Service) ListThreads(ctx context.Context, actor coremodel.Actor, req Li
 		limit = 100
 	}
 	query := strings.ToLower(strings.TrimSpace(req.Query))
+	tag := ""
+	if req.Tag != "" {
+		normalized, err := NormalizeTags([]string{req.Tag})
+		if err != nil {
+			return nil, err
+		}
+		tag = normalized[0]
+	}
 
 	threads, err := s.threadSummaries(ctx, true)
 	if err != nil {
@@ -39,6 +47,18 @@ func (s *Service) ListThreads(ctx context.Context, actor coremodel.Actor, req Li
 		for _, thread := range threads {
 			if threadMatchesQuery(thread, query) {
 				filtered = append(filtered, thread)
+			}
+		}
+		threads = filtered
+	}
+	if tag != "" {
+		filtered := threads[:0]
+		for _, thread := range threads {
+			for _, t := range thread.Tags {
+				if t == tag {
+					filtered = append(filtered, thread)
+					break
+				}
 			}
 		}
 		threads = filtered
@@ -188,6 +208,8 @@ func (s *Service) ThreadStatus(ctx context.Context, actor coremodel.Actor, threa
 		return ThreadStatus{}, err
 	}
 	return ThreadStatus{
+		Tags:        threadTags(thread.TagsJSON),
+		Turns:       s.turnCounts(thread.ID),
 		ID:          thread.ID,
 		ShortID:     threadShortID(threadResolver, thread.ID),
 		Label:       strings.TrimSpace(thread.Label),
@@ -471,6 +493,8 @@ func (s *Service) threadSummaries(ctx context.Context, activeOnly bool) ([]Threa
 				continue
 			}
 			summary := ThreadSummary{
+				Tags:        threadTags(thread.TagsJSON),
+				Turns:       s.turnCounts(thread.ID),
 				ID:          thread.ID,
 				ChatID:      chat.ID,
 				ChatShortID: chatShortID(chatResolver, chat.ID),

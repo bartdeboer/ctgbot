@@ -1,7 +1,9 @@
 package messagingcomponent
 
 import (
+	"bytes"
 	"context"
+	"encoding/gob"
 	"strings"
 	"testing"
 	"time"
@@ -759,5 +761,50 @@ func TestThreadInfoNoAgents(t *testing.T) {
 	got, err := testMessagingEngine(t, storage).Run(t.Context(), testMessagingRequest(thread.ID, simplerbac.RoleUser), []string{"thread", "info"})
 	if err != nil || got.Text != "No enabled agents for this thread." {
 		t.Fatal(got, err)
+	}
+}
+
+func TestTagsCurrentExplicitAuthorizationAndGob(t *testing.T) {
+	ctx := context.Background()
+	store, thread := testMessagingStorage(t, ctx)
+	engine := testMessagingEngine(t, store)
+	for _, role := range []simplerbac.Role{simplerbac.RoleRoot, simplerbac.RoleAgent} {
+		for _, args := range [][]string{{"thread", "tags", "add", " Film ", "review"}, {"thread", thread.ID.String(), "tags", "remove", "review"}} {
+			if _, err := engine.Run(ctx, testMessagingRequest(thread.ID, role), args); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := engine.Run(ctx, testMessagingRequest(thread.ID, simplerbac.RoleUser), []string{"thread", "tags", "add", "denied"}); err == nil {
+		t.Fatal("user accepted")
+	}
+	var buf bytes.Buffer
+	// Register the same typed command family used by the actual transport.
+	RegisterGobTypes(func(v any) { gob.Register(v) })
+	var command any = tagsCommand{ThreadRef: thread.ID.String(), Tags: []string{"film"}}
+	if err := gob.NewEncoder(&buf).Encode(&command); err != nil {
+		t.Fatal(err)
+	}
+	var decoded any
+	if err := gob.NewDecoder(&buf).Decode(&decoded); err != nil {
+		t.Fatal(err)
+	}
+	registry := commandengine.NewRegistry()
+	if err := New(messagingdomain.New(store), nil).RegisterCommandHandlers(registry); err != nil {
+		t.Fatal(err)
+	}
+	req := testMessagingRequest(thread.ID, simplerbac.RoleAgent)
+	req.Command = decoded
+	result, err := registry.Execute(ctx, req)
+	if err != nil || !strings.Contains(result.Text, "film") {
+		t.Fatalf("decoded dispatch: %v %s", err, result.Text)
+	}
+}
+
+func TestTagsWithoutServiceReturnsError(t *testing.T) {
+	for _, c := range []*Component{nil, New(nil, nil)} {
+		if _, err := c.handleTags(context.Background(), commandengine.Request{}, tagsCommand{}); err == nil {
+			t.Fatal("missing messaging service accepted")
+		}
 	}
 }

@@ -86,6 +86,9 @@ type Thread struct {
 	ChatID modeluuid.UUID `gorm:"index"`
 	Label  string
 
+	// TagsJSON stores canonical normalized tags, independent of component config.
+	TagsJSON string
+
 	VoiceReplyToVoiceInput bool
 	VoiceOutput            bool
 	VoiceLanguage          string
