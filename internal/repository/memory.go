@@ -56,16 +56,14 @@ func (s *MemoryStorage) Transaction(ctx context.Context, fn func(Storage) error)
 	if s == nil {
 		return nil
 	}
+	// Serialize the entire transaction against other transactions and ordinary
+	// writes. The callback must exclusively use tx, which has its own mutex.
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	tx := s.cloneLocked()
-	s.mu.Unlock()
-
 	if err := fn(tx); err != nil {
 		return err
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.replaceLocked(tx)
 	return nil
 }
