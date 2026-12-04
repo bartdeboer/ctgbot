@@ -7,15 +7,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"golang.org/x/crypto/ssh"
 )
 
-// GitSigning contains only a socket location and portable PUBLIC signing defaults.
+// GitSigning contains explicit socket/group access and portable PUBLIC signing defaults.
 type GitSigning struct {
 	Socket    string
+	Group     string
 	PublicKey string
 }
 
@@ -27,6 +29,35 @@ func (g GitConfig) SetSSHAgentSocket(path string) error {
 		return err
 	}
 	return g.cfg.persistString("git.ssh-agent-socket", path)
+}
+
+// SSHAgentGroup keeps empty distinct from the explicitly requested group zero.
+func (g GitConfig) SSHAgentGroup() string { return g.cfg.string("git.ssh-agent-group", "") }
+
+func (g GitConfig) SetSSHAgentGroup(raw string) error {
+	group, err := parseSigningGroup(raw)
+	if err != nil {
+		return err
+	}
+	return g.cfg.persistString("git.ssh-agent-group", group)
+}
+
+func parseSigningGroup(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	for _, r := range raw {
+		if r < '0' || r > '9' {
+			return "", fmt.Errorf("git.ssh-agent-group must be a numeric GID (0..4294967294), or empty")
+		}
+	}
+	gid, err := strconv.ParseUint(raw, 10, 32)
+	// Linux reserves the all-ones gid value; zero is a valid explicit group.
+	if err != nil || gid == 1<<32-1 {
+		return "", fmt.Errorf("git.ssh-agent-group must be a numeric GID (0..4294967294), or empty")
+	}
+	return strconv.FormatUint(gid, 10), nil
 }
 
 func validateSigningSocket(path string) error {
@@ -43,6 +74,10 @@ func (c *Config) ResolveGitSigning(ctx context.Context) (*GitSigning, error) {
 		return nil, nil
 	}
 	if err := validateSigningSocket(socket); err != nil {
+		return nil, err
+	}
+	group, err := parseSigningGroup(c.Git().SSHAgentGroup())
+	if err != nil {
 		return nil, err
 	}
 	// Use argv, not shell; never execute configured signers or credential helpers.
@@ -86,7 +121,7 @@ func (c *Config) ResolveGitSigning(ctx context.Context) (*GitSigning, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &GitSigning{Socket: socket, PublicKey: public}, nil
+	return &GitSigning{Socket: socket, Group: group, PublicKey: public}, nil
 }
 
 func readSigningPublicKey(value string) (string, error) {

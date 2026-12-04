@@ -49,7 +49,8 @@ rather than exposing your general-purpose agent with unrelated identities.
 Private bytes remain with the host agent, but socket access is still a
 significant delegated capability.
 
-The configured container UID must already have socket access. This feature does
+The configured container process must have socket access (see optional group
+setting below). This feature does
 not chmod/chown the socket or retry as root. Keep the agent/socket alive for
 container lifetime. If an agent restart recreates its Unix socket inode/path,
 refresh affected containers to obtain a fresh bind mount; do not assume the old
@@ -78,3 +79,27 @@ Public file reads compare preflight identity with the opened regular file and
 bound the actual read to 64 KiB. The operator must trust the host parent
 directories and exclude same-user tampering. These checks are not openat-rooted
 filesystem containment or a race-free filesystem guarantee.
+
+## Optional socket supplementary group
+
+For a socket such as Docker Desktop's root:root 0660 bridge, a root operator can
+explicitly add its numeric group to signing thread sandboxes:
+
+    /config set git.ssh-agent-group 0
+
+The default is empty: no supplementary group is added. Explicit zero is valid,
+not treated as unset. Other decimal GIDs in 0..4294967294 are supported; negative,
+named, malformed, and out-of-range values are rejected. Set the value to an empty
+string to clear it. A configured group has no effect when git.ssh-agent-socket
+is unset. No group is inferred from host filesystem metadata.
+
+Restart ctgbot and refresh only the selected containers to apply or remove this
+startup option. No image rebuild is needed solely for the group option.
+Docker receives one --group-add <gid>; UID/primary GID (e.g. 1000:1000), HOME
+ownership, images, sudo, seccomp, capabilities, and other policies are unchanged.
+Auth/null-thread, local, and backend runtimes gain no signing group.
+
+Supplementary membership grants process-wide group access, not a per-socket
+ACL. Real container id output, socket/agent accessibility and a signed commit
+must be verified separately by the operator on the remote host. Argv/unit tests
+do not establish those live results.

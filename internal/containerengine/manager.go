@@ -123,6 +123,9 @@ func buildCreateArgs(spec ContainerSpec) []string {
 	if user := strings.TrimSpace(spec.User); user != "" {
 		args = append(args, "--user", user)
 	}
+	for _, group := range spec.SupplementaryGroups {
+		args = append(args, "--group-add", group)
+	}
 	for _, mount := range spec.Mounts {
 		if strings.TrimSpace(mount.Source) == "" || strings.TrimSpace(mount.Target) == "" {
 			continue

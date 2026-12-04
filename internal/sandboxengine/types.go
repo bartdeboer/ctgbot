@@ -58,6 +58,8 @@ type SandboxSpec struct {
 	SecurityOpts []string
 	AddHosts     []string
 	Cmd          []string
+
+	SupplementaryGroups []string
 }
 
 type Sandbox struct {
@@ -112,6 +114,8 @@ func (s *Sandbox) ContainerSpec() containerengine.ContainerSpec {
 		SecurityOpts: s.SecurityOpts,
 		AddHosts:     s.AddHosts,
 		Cmd:          s.Cmd,
+
+		SupplementaryGroups: s.SupplementaryGroups,
 	}
 }
 

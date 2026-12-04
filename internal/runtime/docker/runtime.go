@@ -405,7 +405,11 @@ func (r *Runtime) sandbox(
 		{Source: workspaceHost, Target: workspaceRuntime},
 		{Source: homeHost, Target: homeRuntime},
 	}
+	var signingGroups []string
 	if r.signing != nil {
+		if r.signing.Group != "" {
+			signingGroups = []string{r.signing.Group}
+		}
 		env, err = signingEnv(env, r.signing.PublicKey)
 		if err != nil {
 			return nil, nil, err
@@ -442,6 +446,7 @@ func (r *Runtime) sandbox(
 		User(r.user).
 		GPUs(r.gpus).
 		Ports(threadConfig.Ports).
+		SupplementaryGroups(signingGroups).
 		Env(env).
 		Mounts(mounts).
 		SecurityOpts(securityOpts).

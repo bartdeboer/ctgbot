@@ -131,3 +131,10 @@ func GitSSHAgentSocket(cfg *appstate.Config) configengine.Item {
 		func(cfg *appstate.Config, value string) error { return cfg.Git().SetSSHAgentSocket(value) },
 		rootOnly(), rootOnly())
 }
+
+func GitSSHAgentGroup(cfg *appstate.Config) configengine.Item {
+	return rootString("git.ssh-agent-group", "Optional SSH signing socket supplementary GID (startup; empty disables)", configengine.ValueString, cfg,
+		func(cfg *appstate.Config) string { return cfg.Git().SSHAgentGroup() },
+		func(cfg *appstate.Config, value string) error { return cfg.Git().SetSSHAgentGroup(value) },
+		rootOnly(), rootOnly())
+}

@@ -249,3 +249,27 @@ func TestGitSigningSocketRootOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestGitSigningGroupRootOnlySetAndClear(t *testing.T) {
+	cfg := newTestConfig(t)
+	engine, err := routers.NewConfigCommandEngine(newConfigManager(t, cfg), commandengine.SourceMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []simplerbac.Role{simplerbac.RoleUser, simplerbac.RoleAgent, simplerbac.RoleElevated, simplerbac.RoleRoot} {
+		req := commandengine.Request{Context: commandengine.Context{Actor: commandengine.Actor{ID: "fixture", Roles: []simplerbac.Role{role}}}}
+		for _, value := range []string{"0", ""} {
+			if err := cfg.Git().SetSSHAgentGroup("42"); err != nil {
+				t.Fatal(err)
+			}
+			_, err := engine.Run(context.Background(), req, []string{"config", "set", "git.ssh-agent-group", value})
+			if role == simplerbac.RoleRoot {
+				if err != nil || cfg.Git().SSHAgentGroup() != value {
+					t.Fatalf("root set %q: %v; got %q", value, err, cfg.Git().SSHAgentGroup())
+				}
+			} else if err == nil || cfg.Git().SSHAgentGroup() != "42" {
+				t.Fatalf("role %v mutated group: %v", role, err)
+			}
+		}
+	}
+}

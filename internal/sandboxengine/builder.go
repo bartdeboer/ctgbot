@@ -73,6 +73,11 @@ func (b Builder) UserMode(v string) Builder {
 	return b
 }
 
+func (b Builder) SupplementaryGroups(groups []string) Builder {
+	b.spec.SupplementaryGroups = groups
+	return b
+}
+
 func (b Builder) GPUs(v string) Builder {
 	b.spec.GPUs = v
 	return b

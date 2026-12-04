@@ -30,6 +30,7 @@ func Items(cfg *appstate.Config) []configengine.Item {
 		GitUserEmail(cfg),
 		GitUserName(cfg),
 		GitSSHAgentSocket(cfg),
+		GitSSHAgentGroup(cfg),
 		HostbridgeTCPListenAddr(cfg),
 	}
 }

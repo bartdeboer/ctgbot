@@ -53,47 +53,61 @@ func TestSigningEnvPreservesExistingGitConfig(t *testing.T) {
 }
 
 func TestSigningOnlyThreadSandbox(t *testing.T) {
-	for _, enabled := range []bool{false, true} {
-		for _, thread := range []bool{false, true} {
-			root := t.TempDir()
-			f := New(root, filepath.Join(root, "components"), fakeSandboxManager{}, nil)
-			if enabled {
-				f = f.WithGitSigning(&appstate.GitSigning{Socket: "/daemon only/agent ; $().sock", PublicKey: "key::ssh-ed25519 fixture"})
-			}
-			reg := coremodel.Component{Type: "codex", Name: "test"}
-			r := f.Bind(reg, f.ComponentProfile(reg), runtimepkg.BindConfig{Env: []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=example.keep", "GIT_CONFIG_VALUE_0=yes"}}).(*Runtime)
-			id := modeluuid.Nil
-			if thread {
-				id = modeluuid.New()
-			}
-			box, cleanup, err := r.sandbox(context.Background(), filepath.Join(root, "workspace"), id, nil, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			cleanup()
-			want := enabled && thread
-			mounts := 0
-			for _, mount := range box.Mounts {
-				if mount.Target == signingSocketPath {
-					mounts++
-					if mount.Source != f.signing.Socket {
-						t.Fatalf("socket source modified: %q", mount.Source)
+	for _, group := range []string{"", "0", "2345"} {
+		for _, enabled := range []bool{false, true} {
+			for _, thread := range []bool{false, true} {
+				root := t.TempDir()
+				f := New(root, filepath.Join(root, "components"), fakeSandboxManager{}, nil)
+				if enabled {
+					f = f.WithGitSigning(&appstate.GitSigning{Group: group, Socket: "/daemon only/agent ; $().sock", PublicKey: "key::ssh-ed25519 fixture"})
+				}
+				reg := coremodel.Component{Type: "codex", Name: "test"}
+				r := f.Bind(reg, f.ComponentProfile(reg), runtimepkg.BindConfig{Env: []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=example.keep", "GIT_CONFIG_VALUE_0=yes"}}).(*Runtime)
+				id := modeluuid.Nil
+				if thread {
+					id = modeluuid.New()
+				}
+				box, cleanup, err := r.sandbox(context.Background(), filepath.Join(root, "workspace"), id, nil, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cleanup()
+				if box.User != "1000:1000" {
+					t.Fatalf("primary identity changed: %q", box.User)
+				}
+				groups := box.ContainerSpec().SupplementaryGroups
+				if enabled && thread && group != "" {
+					if len(groups) != 1 || groups[0] != group {
+						t.Fatalf("group not forwarded: %v", groups)
+					}
+				} else if len(groups) != 0 {
+					t.Fatalf("unexpected group addition: %v", groups)
+				}
+				want := enabled && thread
+				mounts := 0
+				for _, mount := range box.Mounts {
+					if mount.Target == signingSocketPath {
+						mounts++
+						if mount.Source != f.signing.Socket {
+							t.Fatalf("socket source modified: %q", mount.Source)
+						}
 					}
 				}
-			}
-			if (mounts == 1) != want || mounts > 1 {
-				t.Fatalf("enabled=%v thread=%v mounts=%d", enabled, thread, mounts)
-			}
-			if (findEnv(box.Env, "SSH_AUTH_SOCK") == signingSocketPath) != want {
-				t.Fatalf("auth/unset signer leakage: %v", box.Env)
-			}
-			count := "1"
-			if want {
-				count = "4"
-			}
-			if findEnv(box.Env, "GIT_CONFIG_COUNT") != count {
-				t.Fatalf("existing env lost: %v", box.Env)
+				if (mounts == 1) != want || mounts > 1 {
+					t.Fatalf("enabled=%v thread=%v mounts=%d", enabled, thread, mounts)
+				}
+				if (findEnv(box.Env, "SSH_AUTH_SOCK") == signingSocketPath) != want {
+					t.Fatalf("auth/unset signer leakage: %v", box.Env)
+				}
+				count := "1"
+				if want {
+					count = "4"
+				}
+				if findEnv(box.Env, "GIT_CONFIG_COUNT") != count {
+					t.Fatalf("existing env lost: %v", box.Env)
+				}
 			}
 		}
 	}
+
 }

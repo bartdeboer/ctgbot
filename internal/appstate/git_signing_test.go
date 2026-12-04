@@ -55,13 +55,26 @@ func TestResolveGitSigning(t *testing.T) {
 		t.Fatal(err)
 	}
 	set("user.signingkey", privatePath)
+	if err := cfg.Git().SetSSHAgentGroup("0"); err != nil {
+		t.Fatal(err)
+	}
 	set("gpg.ssh.program", "/do/not/execute")
 	got, err := cfg.ResolveGitSigning(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Socket != cfg.Git().SSHAgentSocket() || got.PublicKey != "key::"+public {
+	if got.Group != "0" || got.Socket != cfg.Git().SSHAgentSocket() || got.PublicKey != "key::"+public {
 		t.Fatalf("signing = %#v", got)
+	}
+	// Invalid persisted group fails opted-in resolution without using a host agent.
+	if err := cfg.persistString("git.ssh-agent-group", "invalid"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cfg.ResolveGitSigning(context.Background()); err == nil {
+		t.Fatal("invalid persisted group accepted")
+	}
+	if err := cfg.Git().SetSSHAgentGroup(""); err != nil {
+		t.Fatal(err)
 	}
 	for _, value := range []string{public, "key::" + public, privatePath + ".pub"} {
 		set("user.signingkey", value)
@@ -162,5 +175,43 @@ func TestOpenedSigningPublicKeyChecksAndLimit(t *testing.T) {
 	}
 	if _, err := readOpenedSigningPublicKey(replacement, before); err == nil {
 		t.Fatal("invalid opened handle accepted")
+	}
+}
+
+func TestSigningGroupValidationAndDisabledIsolation(t *testing.T) {
+	cfg, _ := newTestConfig(t)
+	if cfg.Git().SSHAgentGroup() != "" {
+		t.Fatal("group default must be absent")
+	}
+	for _, tc := range []struct{ raw, want string }{
+		{"0", "0"}, {"1000", "1000"}, {"00042", "42"}, {"4294967294", "4294967294"}, {" 42 ", "42"}, {"", ""},
+	} {
+		if err := cfg.Git().SetSSHAgentGroup(tc.raw); err != nil {
+			t.Fatal(err)
+		}
+		if got := cfg.Git().SSHAgentGroup(); got != tc.want {
+			t.Fatalf("group=%q want %q", got, tc.want)
+		}
+	}
+	if err := cfg.Git().SetSSHAgentGroup("0"); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"-1", "+0", "4294967295", "4294967296", "999999999999999999999", "root", "1;echo bad", "1.0", "1 2", "１２"} {
+		if err := cfg.Git().SetSSHAgentGroup(raw); err == nil {
+			t.Fatalf("accepted group %q", raw)
+		}
+		if got := cfg.Git().SSHAgentGroup(); got != "0" {
+			t.Fatalf("invalid write changed group to %q", got)
+		}
+	}
+	// No socket => no signing/group material, even if a stale group is malformed.
+	for _, group := range []string{"0", "1000", "invalid"} {
+		if err := cfg.persistString("git.ssh-agent-group", group); err != nil {
+			t.Fatal(err)
+		}
+		got, err := cfg.ResolveGitSigning(context.Background())
+		if err != nil || got != nil {
+			t.Fatalf("disabled socket returned signer: %v, %v", got, err)
+		}
 	}
 }

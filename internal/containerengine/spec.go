@@ -41,6 +41,8 @@ type ContainerSpec struct {
 	SecurityOpts []string
 	AddHosts     []string
 	Cmd          []string
+
+	SupplementaryGroups []string
 }
 
 type ExecOptions struct {
