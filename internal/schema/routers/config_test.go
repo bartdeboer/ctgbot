@@ -234,3 +234,18 @@ func containsLine(text string, want string) bool {
 	}
 	return false
 }
+
+func TestGitSigningSocketRootOnly(t *testing.T) {
+	cfg := newTestConfig(t)
+	engine, err := routers.NewConfigCommandEngine(newConfigManager(t, cfg), commandengine.SourceMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []simplerbac.Role{simplerbac.RoleUser, simplerbac.RoleAgent, simplerbac.RoleElevated, simplerbac.RoleRoot} {
+		req := commandengine.Request{Context: commandengine.Context{Actor: commandengine.Actor{ID: "fixture", Roles: []simplerbac.Role{role}}}}
+		_, err := engine.Run(context.Background(), req, []string{"config", "set", "git.ssh-agent-socket", "/daemon/agent.sock"})
+		if (err == nil) != (role == simplerbac.RoleRoot) {
+			t.Fatalf("role %v set error: %v", role, err)
+		}
+	}
+}

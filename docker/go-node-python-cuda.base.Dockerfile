@@ -24,6 +24,7 @@ RUN apt-get update \
         git \
         grep \
         jq \
+        openssh-client \
         make \
         pkg-config \
         python3 \

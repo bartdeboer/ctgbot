@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bartdeboer/ctgbot/internal/appstate"
 	"github.com/bartdeboer/ctgbot/internal/buildassets"
 	"github.com/bartdeboer/ctgbot/internal/commandengine"
 	"github.com/bartdeboer/ctgbot/internal/containerengine"
@@ -25,6 +26,7 @@ import (
 const dockerDefaultImage = "ctgbot-codex:latest"
 
 type Factory struct {
+	signing        *appstate.GitSigning
 	rootDir        string
 	componentsRoot string
 	sandboxes      sandboxengine.RuntimeManager
@@ -67,6 +69,15 @@ func (f *Factory) WithThreadConfigResolver(resolver runtimepkg.ThreadConfigResol
 	return &clone
 }
 
+func (f *Factory) WithGitSigning(signing *appstate.GitSigning) *Factory {
+	if f == nil {
+		return nil
+	}
+	clone := *f
+	clone.signing = signing
+	return &clone
+}
+
 func (f *Factory) Kind() string {
 	return "docker"
 }
@@ -96,6 +107,7 @@ func (f *Factory) Bind(
 ) runtimepkg.ThreadRuntime {
 	config = config.WithEnvOverride(f.env...)
 	return &Runtime{
+		signing:      f.signing,
 		rootDir:      f.rootDir,
 		sandboxes:    f.sandboxes,
 		bridge:       f.bridge,
@@ -114,6 +126,7 @@ func (f *Factory) Bind(
 }
 
 type Runtime struct {
+	signing      *appstate.GitSigning
 	namespace    string
 	rootDir      string
 	sandboxes    sandboxengine.RuntimeManager
@@ -391,6 +404,13 @@ func (r *Runtime) sandbox(
 		{Source: r.profile.Path, Target: runtimeProfilePath},
 		{Source: workspaceHost, Target: workspaceRuntime},
 		{Source: homeHost, Target: homeRuntime},
+	}
+	if r.signing != nil {
+		env, err = signingEnv(env, r.signing.PublicKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		mounts = append(mounts, sandboxengine.Mount{Source: r.signing.Socket, Target: signingSocketPath})
 	}
 	cleanup := func() {}
 	if r.bridge != nil {

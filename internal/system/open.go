@@ -153,6 +153,10 @@ func resolveComponentsRoot(stateRoot string) string {
 func buildRuntimes(ctx context.Context, rootDir string, stateRoot string, cfg *appstate.Config, storage repository.Storage, sandboxes sandboxengine.RuntimeManager, logger *log.Logger) (map[string]runtimepkg.Factory, *hostbridgebridge.Bridge, error) {
 	runtimes := map[string]runtimepkg.Factory{}
 	gitEnv := cfg.ResolveGitIdentity(ctx).Env()
+	signing, err := cfg.ResolveGitSigning(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	if len(gitEnv) == 0 && logger != nil {
 		logger.Printf("git identity not configured or incomplete; sandbox git commits may use repository defaults")
 	}
@@ -171,6 +175,7 @@ func buildRuntimes(ctx context.Context, rootDir string, stateRoot string, cfg *a
 		case "docker":
 			runtime = dockerruntime.New(rootDir, componentsRoot, sandboxes, bridge).
 				WithEnv(gitEnv...).
+				WithGitSigning(signing).
 				WithThreadConfigResolver(threadRuntimeConfigResolver{storage: storage})
 		case "local":
 			runtime = localruntime.New(rootDir, componentsRoot).WithEnv(gitEnv...)

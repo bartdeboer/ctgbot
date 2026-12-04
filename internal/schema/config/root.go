@@ -124,3 +124,10 @@ func HostbridgeTCPListenAddr(cfg *appstate.Config) configengine.Item {
 		rootOnly(), rootOnly(),
 	)
 }
+
+func GitSSHAgentSocket(cfg *appstate.Config) configengine.Item {
+	return rootString("git.ssh-agent-socket", "Opt-in SSH signing agent socket (startup; empty disables)", configengine.ValueString, cfg,
+		func(cfg *appstate.Config) string { return cfg.Git().SSHAgentSocket() },
+		func(cfg *appstate.Config, value string) error { return cfg.Git().SetSSHAgentSocket(value) },
+		rootOnly(), rootOnly())
+}

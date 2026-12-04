@@ -13,6 +13,7 @@ RUN apt-get update \
         bubblewrap \
         gawk \
         jq \
+        openssh-client \
         pkg-config \
         python3 \
         python3-pip \
