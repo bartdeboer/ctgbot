@@ -29,6 +29,7 @@ func Items(cfg *appstate.Config) []configengine.Item {
 		DockerWorkspaceHostPath(cfg),
 		GitUserEmail(cfg),
 		GitUserName(cfg),
+		GitThreadAttribution(cfg),
 		GitSSHAgentSocket(cfg),
 		GitSSHAgentGroup(cfg),
 		HostbridgeTCPListenAddr(cfg),

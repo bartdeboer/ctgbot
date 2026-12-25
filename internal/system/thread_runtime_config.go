@@ -4,13 +4,16 @@ import (
 	"context"
 
 	threadconfig "github.com/bartdeboer/ctgbot/internal/app/config/thread"
+	"github.com/bartdeboer/ctgbot/internal/appstate"
 	"github.com/bartdeboer/ctgbot/internal/modeluuid"
 	"github.com/bartdeboer/ctgbot/internal/repository"
 	runtimepkg "github.com/bartdeboer/ctgbot/internal/runtime"
 )
 
 type threadRuntimeConfigResolver struct {
-	storage repository.Storage
+	storage     repository.Storage
+	gitIdentity appstate.GitIdentity
+	attribution string
 }
 
 func (r threadRuntimeConfigResolver) RuntimeThreadConfig(ctx context.Context, threadID modeluuid.UUID) (runtimepkg.ThreadConfig, error) {
@@ -24,5 +27,6 @@ func (r threadRuntimeConfigResolver) RuntimeThreadConfig(ctx context.Context, th
 	return runtimepkg.ThreadConfig{
 		Ports:          threadconfig.RuntimePortsValue(*thread),
 		SeccompProfile: thread.RuntimeSeccompProfile,
+		GitNameEnv:     r.gitIdentity.ThreadNameEnv(r.attribution, threadID, thread.Label),
 	}, nil
 }

@@ -152,7 +152,8 @@ func resolveComponentsRoot(stateRoot string) string {
 
 func buildRuntimes(ctx context.Context, rootDir string, stateRoot string, cfg *appstate.Config, storage repository.Storage, sandboxes sandboxengine.RuntimeManager, logger *log.Logger) (map[string]runtimepkg.Factory, *hostbridgebridge.Bridge, error) {
 	runtimes := map[string]runtimepkg.Factory{}
-	gitEnv := cfg.ResolveGitIdentity(ctx).Env()
+	identity := cfg.ResolveGitIdentity(ctx)
+	gitEnv := identity.Env()
 	signing, err := cfg.ResolveGitSigning(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -176,7 +177,11 @@ func buildRuntimes(ctx context.Context, rootDir string, stateRoot string, cfg *a
 			runtime = dockerruntime.New(rootDir, componentsRoot, sandboxes, bridge).
 				WithEnv(gitEnv...).
 				WithGitSigning(signing).
-				WithThreadConfigResolver(threadRuntimeConfigResolver{storage: storage})
+				WithThreadConfigResolver(threadRuntimeConfigResolver{
+					storage:     storage,
+					gitIdentity: identity,
+					attribution: cfg.Git().ThreadAttribution(),
+				})
 		case "local":
 			runtime = localruntime.New(rootDir, componentsRoot).WithEnv(gitEnv...)
 		case backendruntime.Kind:

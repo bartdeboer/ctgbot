@@ -125,6 +125,13 @@ func HostbridgeTCPListenAddr(cfg *appstate.Config) configengine.Item {
 	)
 }
 
+func GitThreadAttribution(cfg *appstate.Config) configengine.Item {
+	return rootString("git.thread-attribution", "Publish Docker thread label and ID suffix in Git names (startup: off, author, committer, both; default off)", configengine.ValueString, cfg,
+		func(cfg *appstate.Config) string { return cfg.Git().ThreadAttribution() },
+		func(cfg *appstate.Config, value string) error { return cfg.Git().SetThreadAttribution(value) },
+		rootOnly(), rootOnly())
+}
+
 func GitSSHAgentSocket(cfg *appstate.Config) configengine.Item {
 	return rootString("git.ssh-agent-socket", "Opt-in SSH signing agent socket (startup; empty disables)", configengine.ValueString, cfg,
 		func(cfg *appstate.Config) string { return cfg.Git().SSHAgentSocket() },

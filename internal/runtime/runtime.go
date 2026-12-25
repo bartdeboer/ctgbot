@@ -38,6 +38,7 @@ type BindConfig struct {
 type ThreadConfig struct {
 	Ports          []string
 	SeccompProfile string
+	GitNameEnv     []string
 }
 
 type ThreadConfigResolver interface {

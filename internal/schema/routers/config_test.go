@@ -273,3 +273,32 @@ func TestGitSigningGroupRootOnlySetAndClear(t *testing.T) {
 		}
 	}
 }
+
+func TestGitThreadAttributionRootOnly(t *testing.T) {
+	cfg := newTestConfig(t)
+	engine, err := routers.NewConfigCommandEngine(newConfigManager(t, cfg), commandengine.SourceMessage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Git().ThreadAttribution(); got != "off" {
+		t.Fatalf("default: %q", got)
+	}
+	for _, role := range []simplerbac.Role{simplerbac.RoleUser, simplerbac.RoleAgent, simplerbac.RoleElevated, simplerbac.RoleRoot} {
+		req := commandengine.Request{Context: commandengine.Context{Actor: commandengine.Actor{ID: "fixture", Roles: []simplerbac.Role{role}}}}
+		_, err := engine.Run(context.Background(), req, []string{"config", "get", "git.thread-attribution"})
+		if (err == nil) != (role == simplerbac.RoleRoot) {
+			t.Fatalf("role %v read: %v", role, err)
+		}
+		for _, mode := range []string{"committer", "author", "both", "invalid", "off"} {
+			want := cfg.Git().ThreadAttribution()
+			allowed := role == simplerbac.RoleRoot && mode != "invalid"
+			if allowed {
+				want = mode
+			}
+			_, err := engine.Run(context.Background(), req, []string{"config", "set", "git.thread-attribution", mode})
+			if (err == nil) != allowed || cfg.Git().ThreadAttribution() != want {
+				t.Fatalf("role %v set %q: %v; got %q", role, mode, err, cfg.Git().ThreadAttribution())
+			}
+		}
+	}
+}

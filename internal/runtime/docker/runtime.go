@@ -394,6 +394,9 @@ func (r *Runtime) sandbox(
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(threadConfig.GitNameEnv) != 0 {
+		env = runtimepkg.MergeEnv(env, threadConfig.GitNameEnv)
+	}
 	if threadConfig.SeccompProfile != "" {
 		securityOpts, err = containerengine.SeccompProfileSecurityOpts(threadConfig.SeccompProfile)
 		if err != nil {
