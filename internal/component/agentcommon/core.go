@@ -86,6 +86,15 @@ func (c *Core) StopAfterTurn(workspacePath string, threadID modeluuid.UUID, time
 	StopAfterTurn(c.Runtime, workspacePath, threadID, timeout, c.Logf)
 }
 
+// RefreshComponentContainer selects the profile-only sandbox used by login
+// and maintenance, never the caller's thread sandbox.
+func (c *Core) RefreshComponentContainer(ctx context.Context) error {
+	if c == nil || c.Runtime == nil {
+		return fmt.Errorf("missing component runtime")
+	}
+	return c.Runtime.Refresh(ctx, "", modeluuid.Nil)
+}
+
 // RefreshThreadRuntime implements component.ThreadRuntimeController.
 func (c *Core) RefreshThreadRuntime(ctx context.Context, request component.ThreadRuntimeControlRequest) error {
 	if c == nil || c.Runtime == nil {

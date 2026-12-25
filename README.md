@@ -361,6 +361,19 @@ this setting. Existing containers are not renamed, adopted or removed
 automatically; a refresh after changing the setting targets the new name.
 Profiles, thread homes and conversation mappings are unchanged.
 
+### Refresh a component container
+
+Codex, Claude and Copilot use a shared profile-only container per registration
+for authentication and maintenance. After rebuilding its image, run
+`ctgbot component codex container refresh` or send `/codex component refresh`
+as Root. Substitute the registration ref (e.g. `codex/work`) as needed.
+
+This removes only that container; the next use creates it from the configured
+image. Credentials, sessions and thread containers stay in place. Run between
+operations: refresh refuses detected Docker execs, but cannot prevent another
+process starting one after the check. In chat, `/codex container refresh`
+still targets **the current thread**, not the shared container.
+
 ### Gmail v2
 
 Gmail v2 watches a mailbox, emits new mail as normal inbound source events,

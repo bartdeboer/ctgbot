@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -173,6 +174,24 @@ func (r *Runtime) Refresh(
 		return err
 	}
 	defer cleanup()
+	if threadID.IsNull() {
+		// CLI logins and resident commands don't share the sandbox manager's
+		// in-process lock. Check the daemon too before removing a shared container.
+		out, err := dockerInspectJSON(ctx, "inspect", "--type", "container", "--format", "{{json .ExecIDs}}", sbx.Name)
+		if err != nil {
+			if isMissingDockerObjectOutput(string(out)) {
+				return nil
+			}
+			return fmt.Errorf("check component container activity: %w", err)
+		}
+		var execIDs []string
+		if err := json.Unmarshal(out, &execIDs); err != nil {
+			return fmt.Errorf("cannot determine component container activity")
+		}
+		if _, active := sbx.ActiveCommand(); active || len(execIDs) > 0 {
+			return fmt.Errorf("component container busy; retry after login or maintenance finishes")
+		}
+	}
 	return sbx.Remove(ctx)
 }
 

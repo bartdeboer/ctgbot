@@ -20,6 +20,11 @@ type cliAuthCommand struct {
 }
 
 type cliAuthStatusCommand struct{}
+type cliContainerRefreshCommand struct{}
+
+type componentContainerRefresher interface {
+	RefreshComponentContainer(context.Context) error
+}
 
 type CLIAdminSurface struct {
 	component Component
@@ -32,6 +37,9 @@ var _ LocalCommandSurface = (*CLIAdminSurface)(nil)
 func NewCLIAdminSurface(component Component) *CLIAdminSurface {
 	if component == nil {
 		return nil
+	}
+	if _, ok := component.(componentContainerRefresher); ok {
+		return &CLIAdminSurface{component: component}
 	}
 	if _, ok := component.(Authenticator); ok {
 		return &CLIAdminSurface{component: component}
@@ -75,12 +83,36 @@ func (s *CLIAdminSurface) CommandDefinitions() []commandengine.Definition {
 			Policy:  simplerbac.Any(simplerbac.RoleRoot),
 		})
 	}
+	if _, ok := s.component.(componentContainerRefresher); ok {
+		definitions = append(definitions, commandengine.Definition{
+			Pattern: "container refresh",
+			Help:    "Remove this component's shared auth container; recreated on next use",
+			Sources: []commandengine.Source{commandengine.SourceCLI},
+			Policy:  simplerbac.Any(simplerbac.RoleRoot),
+			Build: func(req *clir.Request) (any, error) {
+				if len(req.Extra) != 0 {
+					return nil, fmt.Errorf("container refresh takes no arguments")
+				}
+				return cliContainerRefreshCommand{}, nil
+			},
+		})
+	}
 	return definitions
 }
 
 func (s *CLIAdminSurface) RegisterCommandHandlers(registry *commandengine.Registry) error {
 	if registry == nil {
 		return fmt.Errorf("missing command registry")
+	}
+	if target, ok := s.component.(componentContainerRefresher); ok {
+		if err := commandengine.RegisterPattern(registry, "container refresh", func(ctx context.Context, _ commandengine.Request, _ cliContainerRefreshCommand) (commandengine.Result, error) {
+			if err := target.RefreshComponentContainer(ctx); err != nil {
+				return commandengine.Result{}, err
+			}
+			return commandengine.Result{Text: "component container refreshed; recreated on next use"}, nil
+		}); err != nil {
+			return err
+		}
 	}
 	if auth, ok := s.component.(Authenticator); ok {
 		if err := commandengine.RegisterPattern[cliAuthCommand](registry, "auth", func(ctx context.Context, req commandengine.Request, cmd cliAuthCommand) (commandengine.Result, error) {

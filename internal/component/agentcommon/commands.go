@@ -12,6 +12,7 @@ import (
 )
 
 type RefreshContainer struct{}
+type refreshComponentContainer struct{}
 type StartContainer struct{}
 type StopContainer struct{}
 type PurgeChat struct{}
@@ -99,7 +100,18 @@ func AgentCommandDefinitions(opts AgentCommandOptions) []commandengine.Definitio
 		}
 		definitions = append(definitions, def)
 	}
-	return definitions
+	return append(definitions, commandengine.Definition{
+		Pattern: "component refresh",
+		Help:    "Remove this component's shared auth container; recreated on next use",
+		Sources: []commandengine.Source{commandengine.SourceMessage},
+		Policy:  simplerbac.Any(simplerbac.RoleRoot),
+		Build: func(req *clir.Request) (any, error) {
+			if len(req.Extra) != 0 {
+				return nil, fmt.Errorf("component refresh takes no arguments")
+			}
+			return refreshComponentContainer{}, nil
+		},
+	})
 }
 
 func buildCompactCommand(req *clir.Request) (any, error) {
@@ -118,6 +130,14 @@ func (c *Core) RegisterAgentCommandHandlers(
 ) error {
 	if registry == nil {
 		return fmt.Errorf("missing command registry")
+	}
+	if err := commandengine.RegisterPattern(registry, "component refresh", func(ctx context.Context, _ commandengine.Request, _ refreshComponentContainer) (commandengine.Result, error) {
+		if err := c.RefreshComponentContainer(ctx); err != nil {
+			return commandengine.Result{}, err
+		}
+		return commandengine.Result{Text: "component container refreshed; recreated on next use"}, nil
+	}); err != nil {
+		return err
 	}
 	if err := commandengine.RegisterPattern[RefreshContainer](registry, "container refresh", func(ctx context.Context, req commandengine.Request, _ RefreshContainer) (commandengine.Result, error) {
 		return c.agentRefresh(ctx, req, componentType)
