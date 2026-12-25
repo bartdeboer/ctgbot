@@ -124,7 +124,12 @@ func TestRunnerRunTurnStreamsAndReturnsLastMessage(t *testing.T) {
 			lastMessage: "final reply",
 			stdoutJSON: strings.Join([]string{
 				`{"type":"thread.started","thread_id":"thread-123"}`,
-				`{"type":"item.completed","item":{"type":"agent_message","text":"streamed reply"}}`,
+				`{"type":"item.completed","item":{"type":"agent_message","text":"legacy update"}}`,
+				`{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"working"}}`,
+				`{"type":"item.completed","item":{"type":"agent_message","phase":"partial_answer","text":"partial reply"}}`,
+				`{"type":"item.completed","item":{"id":"item_3","type":"agent_message","phase":"final_answer","text":"streamed final"}}`,
+				`{"type":"item.completed","item":{"id":"item_4","type":"agent_message","phase":"final_answer","text":"streamed final"}}`,
+				`{"type":"turn.completed","usage":{"output_tokens":10}}`,
 			}, "\n") + "\n",
 		}
 		output := &capturingOutput{}
@@ -135,8 +140,11 @@ func TestRunnerRunTurnStreamsAndReturnsLastMessage(t *testing.T) {
 		if result.Reply != "final reply" || result.ProviderThreadID != "thread-123" {
 			t.Fatalf("result = %#v", result)
 		}
-		if len(output.messages) != 1 || output.messages[0] != "streamed reply" {
+		if !reflect.DeepEqual(output.messages, []string{"legacy update", "working", "partial reply"}) {
 			t.Fatalf("streamed messages = %#v", output.messages)
+		}
+		if result.Usage.OutputTokens == nil || *result.Usage.OutputTokens != 10 {
+			t.Fatalf("missing turn usage: %#v", result.Usage)
 		}
 		if runtime.combinedOutputCalls != 1 {
 			t.Fatalf("combined output calls = %d", runtime.combinedOutputCalls)

@@ -41,8 +41,9 @@ type codexError struct {
 }
 
 type codexItem struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type  string `json:"type"`
+	Phase string `json:"phase"`
+	Text  string `json:"text"`
 }
 
 type codexUsage struct {
@@ -161,7 +162,8 @@ func (w *eventWriter) handleLine(line string) {
 			w.log("codex json thread started provider_thread_id=%s", w.threadID)
 		}
 	case "item.completed":
-		if ev.Item.Type == "agent_message" {
+		// Resumed sessions can emit the final answer twice. RunTurn reads it from --output-last-message.
+		if ev.Item.Type == "agent_message" && ev.Item.Phase != "final_answer" {
 			w.agentMessage = strings.TrimSpace(ev.Item.Text)
 			w.log("codex json agent message chars=%d", len(w.agentMessage))
 			if isCodexProtocolMessage(w.agentMessage) {
