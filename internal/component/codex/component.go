@@ -301,12 +301,16 @@ func (c *Component) HandleTurn(ctx context.Context, turn component.Turn) (*compo
 	if err != nil {
 		return nil, err
 	}
+	output := outputHandler{
+		runtime: turn.Runtime,
+		legacy:  instructions.MessagePrefix == "🤖" && legacyRollout(c.Runtime.ComponentProfile().Path, providerThreadID),
+	}
 	result, runErr := c.runner.RunTurn(ctx, commandRuntime{
 		runtime:       c.Runtime,
 		threadID:      turn.Thread.ID,
 		workspacePath: workspacePath,
 		commands:      turn.Runtime.Commands(),
-	}, outputHandler{runtime: turn.Runtime}, TurnRequest{
+	}, output, TurnRequest{
 		ProviderThreadID: providerThreadID,
 		Prompt:           prompt,
 		Options:          turnOptionsFromSettings(settings),
@@ -337,7 +341,7 @@ func (c *Component) HandleTurn(ctx context.Context, turn component.Turn) (*compo
 			ComponentID: c.Registration.ID,
 			ActorID:     c.Registration.Ref(),
 			ActorLabel:  "Codex",
-			Text:        reply,
+			Text:        output.displayText(reply),
 			Usage:       result.Usage,
 		},
 	}, nil
@@ -408,12 +412,14 @@ func (r commandRuntime) CombinedOutput(ctx context.Context, name string, args ..
 
 type outputHandler struct {
 	runtime component.TurnRuntime
+	legacy  bool
 }
 
 func (h outputHandler) Send(ctx context.Context, payload message.OutboundPayload) error {
 	if h.runtime == nil {
 		return nil
 	}
+	payload.Text.Text = h.displayText(payload.Text.Text)
 	return h.runtime.Send(ctx, payload)
 }
 

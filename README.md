@@ -443,6 +443,8 @@ Allowlist commands:
 /quit force
 /upgrade
 /codex status
+/codex thread migration status
+/codex thread migration apply
 /codex compact
 /codex goal
 /claude status
@@ -453,6 +455,17 @@ Allowlist commands:
 /ops components add gmailv2/work
 /ops components remove gmailv2/work
 ```
+
+On resumed Telegram turns, `📜🤖` marks a model-supplied `🤖` when the local
+Codex session header indicates legacy history. No badge is not proof of
+migration: an unavailable or unrecognized header leaves the reply alone.
+
+The two Root-only migration commands run `codex migrate-rollouts` for the
+current thread's mapped session in the component profile, not a model turn
+or `/compact`. Use a runtime image supporting that command. `status` is a
+dry run, not an idle check. `apply` changes the local history format; use it
+between turns. Codex skips a busy writer. If interrupted, check status again
+before retrying; ctgbot never retries automatically.
 
 `/quit` refuses while turns are active or queued at turn admission. Telegram
 preserves same-thread input order, so it first delivers input still waiting in

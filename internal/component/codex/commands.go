@@ -52,7 +52,10 @@ func (c *Component) CommandDefinitions() []commandengine.Definition {
 		Policy:        agentcommon.AgentCommandPolicy(),
 		SupportsUnset: true,
 	})...)
-	return definitions
+	return append(definitions,
+		migrationStatus.definition("Check the current Codex session's local history format"),
+		migrationApply.definition("Migrate the current Codex session to paginated history"),
+	)
 }
 
 func (c *Component) CommandDescriptions() []commandengine.Description {
@@ -88,6 +91,11 @@ func (c *Component) RegisterCommandHandlers(registry *commandengine.Registry) er
 		return commandengine.Result{PassthroughPrompt: providerSlashCommand("/goal", cmd.Text)}, nil
 	}); err != nil {
 		return err
+	}
+	for _, cmd := range []migrationCommand{migrationStatus, migrationApply} {
+		if err := commandengine.RegisterPattern(registry, string(cmd), c.migrateThread); err != nil {
+			return err
+		}
 	}
 	return configsurface.RegisterCommandHandlers(registry, c)
 }
